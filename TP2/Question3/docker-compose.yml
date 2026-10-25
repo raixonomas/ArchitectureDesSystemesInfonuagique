@@ -1,0 +1,38 @@
+# Lance les trois conteneurs de l'application bancaire :
+#   web (nginx) :8080  -->  api (FastAPI) :8000  -->  db (PostgreSQL) :5432
+#
+# Remplacez DOCKERHUB_USER par votre identifiant Docker Hub (ou exportez la variable).
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: banque
+      POSTGRES_PASSWORD: banque
+      POSTGRES_DB: banque
+    volumes:
+      - donnees-banque:/var/lib/postgresql/data          # volume : les données survivent aux redémarrages
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U banque"]
+      interval: 3s
+      retries: 10
+
+  api:
+    build: ./api
+    image: ${DOCKERHUB_USER:-moncompte}/banque-api:1.0
+    environment:
+      DATABASE_URL: postgresql://banque:banque@db:5432/banque
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./web
+    image: ${DOCKERHUB_USER:-moncompte}/banque-web:1.0
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  donnees-banque:

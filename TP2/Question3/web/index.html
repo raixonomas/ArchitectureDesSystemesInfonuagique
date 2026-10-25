@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banque Docker</title>
+<style>
+  :root { --bleu:#1d4ed8; --gris:#f3f4f6; --rouge:#b91c1c; --vert:#15803d; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: var(--gris); color: #111; }
+  header { background: var(--bleu); color: white; padding: 16px 24px; }
+  header h1 { margin: 0; font-size: 1.4rem; }
+  header small { opacity: .8; }
+  main { max-width: 1000px; margin: 24px auto; padding: 0 16px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  section { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  section.large { grid-column: 1 / -1; }
+  h2 { margin-top: 0; font-size: 1.1rem; }
+  label { display: block; font-size: .85rem; margin-top: 8px; }
+  input { width: 100%; padding: 8px; margin-top: 4px; border: 1px solid #ccc; border-radius: 4px; }
+  button { margin-top: 12px; padding: 8px 14px; border: 0; border-radius: 4px; background: var(--bleu); color: white; cursor: pointer; }
+  button.danger { background: var(--rouge); }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid #eee; }
+  #message { grid-column: 1 / -1; padding: 10px 14px; border-radius: 6px; display: none; }
+  #message.ok { display: block; background: #dcfce7; color: var(--vert); }
+  #message.erreur { display: block; background: #fee2e2; color: var(--rouge); }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏦 Banque Docker</h1>
+  <small>TP2 8CLD876, question 3 · nginx → FastAPI → PostgreSQL · <span id="sante">…</span></small>
+</header>
+<main>
+  <div id="message"></div>
+
+  <section>
+    <h2>Créer un compte</h2>
+    <form id="f-creer">
+      <label>Titulaire <input name="titulaire" required></label>
+      <label>Dépôt initial ($) <input name="depot_initial" type="number" min="0" step="0.01" value="0"></label>
+      <button>creerCompte</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Opérations</h2>
+    <form id="f-operation">
+      <label>Numéro de compte <input name="id" type="number" min="1" required></label>
+      <label>Montant ($) <input name="montant" type="number" min="0.01" step="0.01"></label>
+      <label>Compte destinataire (virement) <input name="destination" type="number" min="1"></label>
+      <button data-action="depot">deposerArgent</button>
+      <button data-action="retrait">retirerArgent</button>
+      <button data-action="virement">virerArgent</button>
+      <button data-action="consulter">consulterCompte</button>
+      <button data-action="effacer" class="danger">effacerCompte</button>
+    </form>
+  </section>
+
+  <section class="large">
+    <h2>Comptes</h2>
+    <table>
+      <thead><tr><th>N°</th><th>Titulaire</th><th>Solde</th><th>Créé le</th></tr></thead>
+      <tbody id="comptes"></tbody>
+    </table>
+  </section>
+
+  <section class="large" id="detail" hidden>
+    <h2 id="detail-titre"></h2>
+    <table>
+      <thead><tr><th>Date</th><th>Opération</th><th>Montant</th><th>Solde après</th></tr></thead>
+      <tbody id="operations"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const argent = (v) => Number(v).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
+const date = (v) => new Date(v).toLocaleString("fr-CA");
+
+function afficher(texte, ok = true) {
+  const m = $("#message");
+  m.textContent = texte;
+  m.className = ok ? "ok" : "erreur";
+}
+
+async function api(methode, chemin, corps) {
+  const rep = await fetch("/api" + chemin, {
+    method: methode,
+    headers: corps ? { "Content-Type": "application/json" } : {},
+    body: corps ? JSON.stringify(corps) : undefined,
+  });
+  if (rep.status === 204) return null;
+  const donnees = await rep.json();
+  if (!rep.ok) {
+    const detail = Array.isArray(donnees.detail) ? donnees.detail.map(d => d.msg).join(", ") : donnees.detail;
+    throw new Error(detail);
+  }
+  return donnees;
+}
+
+async function rafraichir() {
+  const comptes = await api("GET", "/comptes");
+  $("#comptes").innerHTML = comptes.map(c =>
+    `<tr><td>${c.id}</td><td>${c.titulaire.replace(/</g, "&lt;")}</td><td>${argent(c.solde)}</td><td>${date(c.cree_le)}</td></tr>`
+  ).join("") || `<tr><td colspan="4">Aucun compte</td></tr>`;
+}
+
+async function consulter(id) {
+  const c = await api("GET", `/comptes/${id}`);
+  $("#detail").hidden = false;
+  $("#detail-titre").textContent = `Compte n° ${c.id} · ${c.titulaire} · solde ${argent(c.solde)}`;
+  $("#operations").innerHTML = c.operations.map(o =>
+    `<tr><td>${date(o.fait_le)}</td><td>${o.type}</td><td>${argent(o.montant)}</td><td>${argent(o.solde_apres)}</td></tr>`
+  ).join("");
+}
+
+$("#f-creer").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const c = await api("POST", "/comptes", { titulaire: f.get("titulaire"), depot_initial: f.get("depot_initial") || 0 });
+    afficher(`Compte n° ${c.id} créé pour ${c.titulaire}`);
+    e.target.reset();
+    await rafraichir();
+  } catch (err) { afficher(err.message, false); }
+});
+
+$("#f-operation").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const action = e.submitter.dataset.action;
+  const f = new FormData(e.target);
+  const id = f.get("id");
+  const montant = f.get("montant");
+  try {
+    if (action === "depot") {
+      const c = await api("POST", `/comptes/${id}/depot`, { montant });
+      afficher(`Dépôt effectué. Nouveau solde : ${argent(c.solde)}`);
+    } else if (action === "retrait") {
+      const c = await api("POST", `/comptes/${id}/retrait`, { montant });
+      afficher(`Retrait effectué. Nouveau solde : ${argent(c.solde)}`);
+    } else if (action === "virement") {
+      const v = await api("POST", `/comptes/${id}/virement`, { montant, destination_id: Number(f.get("destination")) });
+      afficher(`Virement de ${argent(v.montant)} du compte ${v.source} vers le compte ${v.destination}`);
+    } else if (action === "effacer") {
+      if (!confirm(`Effacer le compte n° ${id} ?`)) return;
+      await api("DELETE", `/comptes/${id}`);
+      afficher(`Compte n° ${id} effacé`);
+      $("#detail").hidden = true;
+    } else {
+      afficher(`Compte n° ${id} chargé`);
+    }
+    if (action !== "effacer") await consulter(id);
+    await rafraichir();
+  } catch (err) { afficher(err.message, false); }
+});
+
+api("GET", "/sante")
+  .then(s => $("#sante").textContent = `API ok (conteneur ${s.conteneur})`)
+  .catch(() => $("#sante").textContent = "API indisponible");
+rafraichir().catch(err => afficher(err.message, false));
+</script>
+</body>
+</html>
