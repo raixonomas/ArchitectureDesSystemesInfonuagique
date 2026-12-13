@@ -1,0 +1,72 @@
+# Environnement de test local : Kafka (mode KRaft, sans ZooKeeper) + 3 machines.
+#   docker compose up --build
+# Le réseau s'appelle "factory-net" : l'orchestrateur doit y attacher les conteneurs qu'il lance.
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    container_name: kafka
+    ports:
+      - "29092:29092"   # accès depuis l'hôte : localhost:29092
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 10
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  machine-1:
+    build: .
+    image: machine:latest
+    environment:
+      MACHINE_ID: M-001
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  machine-2:
+    image: machine:latest
+    environment:
+      MACHINE_ID: M-002
+    depends_on:
+      machine-1:
+        condition: service_started
+
+  machine-3:
+    image: machine:latest
+    environment:
+      MACHINE_ID: M-003
+    depends_on:
+      machine-1:
+        condition: service_started
+
+  # Interface web pour voir les messages : http://localhost:8080
+  # Lancer avec : docker compose --profile ui up
+  kafka-ui:
+    image: kafbat/kafka-ui:latest
+    profiles: ["ui"]
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+networks:
+  default:
+    name: factory-net
