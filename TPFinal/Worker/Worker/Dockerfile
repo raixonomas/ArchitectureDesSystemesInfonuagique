@@ -13,4 +13,4 @@ ENV KAFKA_BOOTSTRAP=kafka:9092 \
     KAFKA_TOPIC=machine-events \
     KAFKA_GROUP_ID=workers-machines \
     MONGO_URI="mongodb://mongo:27017/?replicaSet=rs0"
-ENTRYPOINT ["dotnet", "MachineWorker.dll"]
+ENTRYPOINT ["dotnet", "Worker.dll"]
