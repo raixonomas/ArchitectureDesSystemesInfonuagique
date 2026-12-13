@@ -17,7 +17,7 @@ Le réseau Docker s'appelle **`factory-net`**. Les conteneurs lancés par l'orch
 
 ## Contrat des messages (à respecter par les workers)
 
-- **Topic** : `machine-data`, **10 partitions** (créé automatiquement par la première machine s'il n'existe pas).
+- **Topic** : `machine-events`, **10 partitions** (créé automatiquement par la première machine s'il n'existe pas).
 - **Clé** : le `machineId` (en UTF-8). Tous les messages d'une machine vont dans la même partition, donc dans l'ordre.
 - **Valeur** : du JSON en UTF-8, sur une ligne.
 
@@ -47,7 +47,7 @@ Le réseau Docker s'appelle **`factory-net`**. Les conteneurs lancés par l'orch
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `KAFKA_BOOTSTRAP` | `kafka:9092` | Adresse de Kafka |
-| `KAFKA_TOPIC` | `machine-data` | Topic de destination |
+| `KAFKA_TOPIC` | `machine-events` | Topic de destination |
 | `TOPIC_PARTITIONS` | `10` | Nombre de partitions si la machine crée le topic |
 | `MACHINE_ID` | nom d'hôte du conteneur | Identifiant de la machine |
 | `MSG_RATE` | `100` | Messages par seconde |

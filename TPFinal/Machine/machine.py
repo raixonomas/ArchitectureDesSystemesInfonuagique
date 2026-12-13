@@ -22,7 +22,7 @@ from confluent_kafka.admin import AdminClient, NewTopic
 # Configuration (variables d'environnement)
 # --------------------------------------------------------------------------
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "kafka:9092")
-KAFKA_TOPIC = os.getenv("KAFKA_TOPIC", "machine-data")
+KAFKA_TOPIC = os.getenv("KAFKA_TOPIC", "machine-events")
 TOPIC_PARTITIONS = int(os.getenv("TOPIC_PARTITIONS", "10"))
 MACHINE_ID = os.getenv("MACHINE_ID") or socket.gethostname()
 MSG_RATE = float(os.getenv("MSG_RATE", "100"))
